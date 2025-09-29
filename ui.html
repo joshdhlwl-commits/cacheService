@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cache Service UI</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            margin: 20px;
+            background-color: #f4f4f4;
+            color: #333;
+        }
+        .container {
+            max-width: 1200px;
+            margin: auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            display: flex;
+            gap: 20px;
+        }
+        .controls-section {
+            flex: 3; /* Takes 60% of the space */
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .response-section {
+            flex: 2; /* Takes 40% of the space */
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 15px;
+            background-color: #e9e9e9;
+        }
+        .section {
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        h2 {
+            border-bottom: 2px solid #333;
+            padding-bottom: 10px;
+            margin-top: 0;
+        }
+        input, button {
+            padding: 8px;
+            margin: 5px 0;
+            width: 100%;
+            box-sizing: border-box;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        #response-container {
+            height: 100%; /* Fill the container height */
+            white-space: pre-wrap;
+            font-family: monospace;
+            overflow: auto;
+        }
+        .popup {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            border-radius: 5px;
+            color: white;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+            font-weight: bold;
+        }
+        .popup.show {
+            opacity: 1;
+        }
+        .popup.success {
+            background-color: #28a745;
+        }
+        .popup.error {
+            background-color: #dc3545;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="controls-section">
+        <div class="section">
+            <h2>Set a Value</h2>
+            <input type="text" id="set-key" placeholder="Key">
+            <input type="text" id="set-value" placeholder="Value (JSON or String)">
+            <input type="number" id="set-ttl" placeholder="TTL (ms, optional)">
+            <button onclick="setValue()">Set</button>
+        </div>
+
+        <div class="section">
+            <h2>Get a Value</h2>
+            <input type="text" id="get-key" placeholder="Key">
+            <button onclick="getValue()">Get</button>
+        </div>
+
+        <div class="section">
+            <h2>Delete a Value</h2>
+            <input type="text" id="delete-key" placeholder="Key">
+            <button onclick="deleteValue()">Delete</button>
+        </div>
+
+        <div class="section">
+            <h2>Other Actions</h2>
+            <button onclick="getAllKeys()">Get All Keys</button>
+            <button onclick="getStats()">Get Stats</button>
+        </div>
+    </div>
+
+    <div class="response-section">
+        <h2>Response</h2>
+        <pre id="response-container"></pre>
+    </div>
+</div>
+
+<div id="popup-notification" class="popup"></div>
+
+<script>
+    const API_BASE_URL = 'http://localhost:3000';
+
+    function showPopup(message, type) {
+        const popup = document.getElementById('popup-notification');
+        popup.textContent = message;
+        popup.className = `popup ${type} show`;
+        setTimeout(() => {
+            popup.className = 'popup';
+        }, 3000);
+    }
+
+    async function handleRequest(url, method, body = null, successMessage = null) {
+        document.getElementById('response-container').textContent = 'Loading...';
+        console.log(`Sending ${method} request to ${url}`);
+
+        const options = {
+            method: method,
+            headers: { 'Content-Type': 'application/json' },
+        };
+        if (body) {
+            options.body = JSON.stringify(body);
+        }
+
+        try {
+            const response = await fetch(url, options);
+            console.log('Received response:', response.status, response.statusText);
+
+            if (response.status === 204) {
+                document.getElementById('response-container').textContent = 'Operation successful, no content returned.';
+                showPopup(successMessage || 'Action successful!', 'success');
+                return;
+            }
+
+            const data = await response.json();
+            if (response.ok) {
+                document.getElementById('response-container').textContent = JSON.stringify(data, null, 2);
+                if (successMessage) {
+                    showPopup(successMessage, 'success');
+                }
+            } else {
+                const errorDetails = data.details ? JSON.stringify(data.details, null, 2) : data.error || 'Unknown error';
+                document.getElementById('response-container').textContent = `HTTP Error: ${response.status}\nDetails:\n${errorDetails}`;
+                showPopup('Error: ' + (data.error || 'Unknown error'), 'error');
+            }
+
+        } catch (error) {
+            console.error('Fetch failed:', error);
+            document.getElementById('response-container').textContent = 'Failed to fetch. Is the server running? ' + error.message;
+            showPopup('Failed to connect to server', 'error');
+        }
+    }
+
+    function setValue() {
+        const key = document.getElementById('set-key').value;
+        const valueInput = document.getElementById('set-value').value;
+        const ttl = document.getElementById('set-ttl').value;
+
+        if (!key) {
+            showPopup('Key is required', 'error');
+            return;
+        }
+
+        let value;
+        try {
+            value = JSON.parse(valueInput);
+        } catch (e) {
+            value = valueInput;
+        }
+
+        const body = { key, value };
+        if (ttl) {
+            body.ttl = parseInt(ttl, 10);
+            if (isNaN(body.ttl) || body.ttl <= 0) {
+                showPopup('TTL must be a positive number', 'error');
+                return;
+            }
+        }
+
+        handleRequest(`${API_BASE_URL}/cache`, 'POST', body, 'Value set successfully!');
+    }
+
+    function getValue() {
+        const key = document.getElementById('get-key').value;
+        if (!key) {
+            showPopup('Key is required', 'error');
+            return;
+        }
+        handleRequest(`${API_BASE_URL}/cache/${key}`, 'GET', null, 'Value retrieved!');
+    }
+
+    function deleteValue() {
+        const key = document.getElementById('delete-key').value;
+        if (!key) {
+            showPopup('Key is required', 'error');
+            return;
+        }
+        handleRequest(`${API_BASE_URL}/cache/${key}`, 'DELETE', null, 'Value deleted successfully!');
+    }
+
+    function getAllKeys() {
+        handleRequest(`${API_BASE_URL}/cache`, 'GET', null, 'All keys retrieved!');
+    }
+
+    function getStats() {
+        handleRequest(`${API_BASE_URL}/stats`, 'GET', null, 'Stats retrieved!');
+    }
+</script>
+
+</body>
+</html>
