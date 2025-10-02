@@ -52,4 +52,4 @@ The cache's core design prioritizes efficiency and reliability.
 For development with automatic code reloading, use the `dev` script. This leverages `nodemon` to watch for changes in the `src` directory.
 
 ```bash
-npm run dev
+npm run devtest
