@@ -46,6 +46,7 @@ The cache's core design prioritizes efficiency and reliability.
     ```bash
     Cache listening on :3000
     ```
+4.  To see the application working open `ui.html` in the browser.
 
 #### Development
 
